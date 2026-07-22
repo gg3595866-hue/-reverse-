@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "SHA-256 Monitor & Recovery Lab"
+version = "1.0.0"
+id = "artifacts/sha256-monitor"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 22675
+
+[services.development]
+run = "pnpm --filter @workspace/sha256-monitor run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/sha256-monitor", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/sha256-monitor/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "22675"
+BASE_PATH = "/"

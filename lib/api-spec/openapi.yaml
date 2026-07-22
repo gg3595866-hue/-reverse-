@@ -3,13 +3,15 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: SHA-256 Monitor & Recovery Lab API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: hash
+    description: SHA-256 hashing, analysis, and recovery
 paths:
   /healthz:
     get:
@@ -24,6 +26,167 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /hash/analyze:
+    post:
+      operationId: analyzeHash
+      tags: [hash]
+      summary: Full SHA-256 trace
+      description: Returns every intermediate computation step of SHA-256 for the given input text
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeInput"
+      responses:
+        "200":
+          description: Complete SHA-256 analysis
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HashAnalysis"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /hash/lookup:
+    post:
+      operationId: lookupHash
+      tags: [hash]
+      summary: Rainbow table lookup
+      description: Look up a SHA-256 digest in the stored rainbow table to find the original plaintext
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LookupInput"
+      responses:
+        "200":
+          description: Lookup result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LookupResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /hash/store:
+    post:
+      operationId: storeEntry
+      tags: [hash]
+      summary: Store plaintext in rainbow table
+      description: Hash the given plaintext and store the plaintext/hash pair in the recovery database
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoreInput"
+      responses:
+        "201":
+          description: Entry stored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RainbowEntry"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /hash/bulk-store:
+    post:
+      operationId: bulkStore
+      tags: [hash]
+      summary: Bulk store wordlist in rainbow table
+      description: Hash a list of words/phrases and store them all in the recovery database
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BulkStoreInput"
+      responses:
+        "201":
+          description: Bulk store result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BulkStoreResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /hash/crack:
+    post:
+      operationId: crackHash
+      tags: [hash]
+      summary: Attempt to crack a hash
+      description: Attempts to recover the plaintext using rainbow table lookup, dictionary attacks, and brute-force on short strings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CrackInput"
+      responses:
+        "200":
+          description: Crack attempt result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CrackResult"
+        "400":
+          description: Bad request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /hash/entries:
+    get:
+      operationId: listEntries
+      tags: [hash]
+      summary: List rainbow table entries
+      description: Returns all stored rainbow table entries, most recently added first
+      responses:
+        "200":
+          description: List of entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RainbowEntry"
+
+  /hash/stats:
+    get:
+      operationId: getHashStats
+      tags: [hash]
+      summary: Recovery database statistics
+      description: Returns aggregate stats about the rainbow table — total entries, word lengths breakdown, recent additions
+      responses:
+        "200":
+          description: Stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HashStats"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +197,235 @@ components:
       required:
         - status
 
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+      required:
+        - error
+
+    AnalyzeInput:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: The plaintext to hash and analyze
+
+    RoundState:
+      type: object
+      description: State of the 8 working variables (a-h) after one compression round
+      required: [round, a, b, c, d, e, f, g, h, t1, t2, w, k]
+      properties:
+        round:
+          type: integer
+        a:
+          type: string
+        b:
+          type: string
+        c:
+          type: string
+        d:
+          type: string
+        e:
+          type: string
+        f:
+          type: string
+        g:
+          type: string
+        h:
+          type: string
+        t1:
+          type: string
+          description: Temporary value T1 (hex)
+        t2:
+          type: string
+          description: Temporary value T2 (hex)
+        w:
+          type: string
+          description: Message schedule word W[i] used in this round (hex)
+        k:
+          type: string
+          description: Round constant K[i] used in this round (hex)
+
+    BlockTrace:
+      type: object
+      description: Full trace for one 512-bit block
+      required: [blockIndex, messageSchedule, initialState, rounds, finalState]
+      properties:
+        blockIndex:
+          type: integer
+        messageSchedule:
+          type: array
+          items:
+            type: string
+          description: W[0..63] as hex strings
+        initialState:
+          type: array
+          items:
+            type: string
+          description: H0-H7 entering this block as hex strings
+        rounds:
+          type: array
+          items:
+            $ref: "#/components/schemas/RoundState"
+        finalState:
+          type: array
+          items:
+            type: string
+          description: H0-H7 after adding compressed chunk back (hex)
+
+    HashAnalysis:
+      type: object
+      required:
+        - inputText
+        - inputBits
+        - inputLengthBits
+        - paddedLengthBits
+        - paddingExplanation
+        - totalBlocks
+        - initHashValues
+        - roundConstants
+        - blocks
+        - digest
+      properties:
+        inputText:
+          type: string
+        inputBits:
+          type: string
+          description: Input as binary bit string (first 256 bits shown, rest truncated)
+        inputLengthBits:
+          type: integer
+        paddedLengthBits:
+          type: integer
+        paddingExplanation:
+          type: string
+          description: Human-readable explanation of how/why padding was applied
+        totalBlocks:
+          type: integer
+        initHashValues:
+          type: array
+          items:
+            type: string
+          description: The 8 initial hash constants H0-H7 (hex)
+        roundConstants:
+          type: array
+          items:
+            type: string
+          description: All 64 round constants K[0-63] (hex)
+        blocks:
+          type: array
+          items:
+            $ref: "#/components/schemas/BlockTrace"
+        digest:
+          type: string
+          description: Final 64-char hex digest
+
+    LookupInput:
+      type: object
+      required: [digest]
+      properties:
+        digest:
+          type: string
+          description: The SHA-256 hex digest to look up
+
+    LookupResult:
+      type: object
+      required: [digest, found]
+      properties:
+        digest:
+          type: string
+        found:
+          type: boolean
+        plaintext:
+          type: ["string", "null"]
+        storedAt:
+          type: ["string", "null"]
+
+    StoreInput:
+      type: object
+      required: [plaintext]
+      properties:
+        plaintext:
+          type: string
+          description: The plaintext to hash and store
+
+    RainbowEntry:
+      type: object
+      required: [id, plaintext, digest, createdAt]
+      properties:
+        id:
+          type: integer
+        plaintext:
+          type: string
+        digest:
+          type: string
+        createdAt:
+          type: string
+
+    BulkStoreInput:
+      type: object
+      required: [words]
+      properties:
+        words:
+          type: array
+          items:
+            type: string
+          description: List of words/phrases to hash and store
+
+    BulkStoreResult:
+      type: object
+      required: [added, skipped, total]
+      properties:
+        added:
+          type: integer
+        skipped:
+          type: integer
+        total:
+          type: integer
+
+    CrackInput:
+      type: object
+      required: [digest]
+      properties:
+        digest:
+          type: string
+          description: The SHA-256 hex digest to crack
+        maxBruteForceLength:
+          type: ["integer", "null"]
+          description: Max character length for brute-force (1-5, default 3)
+
+    CrackResult:
+      type: object
+      required: [digest, found, method, attemptsChecked]
+      properties:
+        digest:
+          type: string
+        found:
+          type: boolean
+        plaintext:
+          type: ["string", "null"]
+        method:
+          type: ["string", "null"]
+          description: Which method found the result - rainbow_table, brute_force, or null
+        attemptsChecked:
+          type: integer
+          description: Total number of candidates checked
+
+    HashStats:
+      type: object
+      required: [totalEntries, shortestWord, longestWord, averageLength, recentEntries]
+      properties:
+        totalEntries:
+          type: integer
+        shortestWord:
+          type: ["integer", "null"]
+        longestWord:
+          type: ["integer", "null"]
+        averageLength:
+          type: ["number", "null"]
+        recentEntries:
+          type: array
+          items:
+            $ref: "#/components/schemas/RainbowEntry"
