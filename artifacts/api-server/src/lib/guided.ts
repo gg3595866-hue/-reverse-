@@ -43,6 +43,7 @@ export interface PatternAnalysis {
   separatorPosition: number | null;
   prefixVariants: string[];
   bodyLength: number | null;
+  bodyLengths: number[];
   bodyCharset: string;
   bodyCharsetSize: number;
 
@@ -191,6 +192,7 @@ export function analyzePattern(validated: SampleValidation[]): PatternAnalysis {
       separatorPosition: null,
       prefixVariants: [],
       bodyLength: null,
+      bodyLengths: [],
       bodyCharset: '',
       bodyCharsetSize: 0,
       charClasses: { uppercase: 0, lowercase: 0, digit: 0, special: 0 },
@@ -218,13 +220,15 @@ export function analyzePattern(validated: SampleValidation[]): PatternAnalysis {
   let bodyCharsetSize = fullCharset.length;
   let analysisLength: number;
 
+  let allBodyLengths: number[] = [];
+
   if (separator && sepPos !== null) {
     prefixVariants = [
       ...new Set(plaintexts.map(p => p.slice(0, sepPos))),
     ].sort();
     const bodies = plaintexts.map(p => p.slice(sepPos + 1));
-    const bodyLengths = [...new Set(bodies.map(b => b.length))];
-    bodyLength = bodyLengths.length === 1 ? bodyLengths[0]! : null;
+    allBodyLengths = [...new Set(bodies.map(b => b.length))].sort((a, b) => a - b);
+    bodyLength = allBodyLengths.length === 1 ? allBodyLengths[0]! : null;
     bodyCharset = buildCharset(bodies);
     bodyCharsetSize = bodyCharset.length;
     analysisLength = bodyLength ?? (targetLength ? targetLength - sepPos - 1 : 8);
@@ -291,6 +295,7 @@ export function analyzePattern(validated: SampleValidation[]): PatternAnalysis {
     separatorPosition: sepPos,
     prefixVariants,
     bodyLength,
+    bodyLengths: allBodyLengths,
     bodyCharset,
     bodyCharsetSize,
     charClasses,
@@ -446,23 +451,71 @@ export function guidedSearch(
   if (
     pattern.hasSeparator &&
     pattern.separator &&
-    pattern.separatorPosition !== null &&
-    pattern.bodyLength !== null
+    pattern.separatorPosition !== null
   ) {
-    // Try each known prefix variant
+    // Try each known prefix variant × each known body length
     const prefixes =
-      pattern.prefixVariants.length > 0
-        ? pattern.prefixVariants
-        : [''];
+      pattern.prefixVariants.length > 0 ? pattern.prefixVariants : [''];
+    // bodyLengths covers all lengths observed across samples; fall back to bodyLength if set
+    const lengths: number[] =
+      pattern.bodyLengths.length > 0
+        ? pattern.bodyLengths
+        : pattern.bodyLength !== null
+          ? [pattern.bodyLength]
+          : [];
 
-    for (const prefix of prefixes) {
-      const fullPrefix = prefix + pattern.separator;
-      const result = constrainedBruteForce(
-        target,
-        fullPrefix,
-        pattern.bodyLength,
-        pattern.bodyCharset,
-      );
+    for (const bodyLen of lengths) {
+      for (const prefix of prefixes) {
+        const fullPrefix = prefix + pattern.separator;
+        const result = constrainedBruteForce(
+          target,
+          fullPrefix,
+          bodyLen,
+          pattern.bodyCharset,
+        );
+        totalAttempts += result.attemptsChecked;
+
+        if (result.found && result.plaintext !== null) {
+          return {
+            targetHash: target,
+            found: true,
+            plaintext: result.plaintext,
+            method: 'guided_pattern_search',
+            attemptsChecked: totalAttempts,
+            status: 'found',
+            message:
+              `Recovered via pattern-constrained search — ` +
+              `prefix "${prefix}${pattern.separator}", ` +
+              `body ${bodyLen} chars, ` +
+              `${pattern.bodyCharsetSize}-char charset`,
+          };
+        }
+      }
+    }
+  } else {
+    // No separator — constrained brute force of full string.
+    // Try each observed length (or the consistent length if there is one).
+    const lengths: number[] =
+      pattern.lengths.length > 0
+        ? pattern.lengths
+        : pattern.targetLength !== null
+          ? [pattern.targetLength]
+          : [];
+
+    if (lengths.length === 0) {
+      return {
+        targetHash: target,
+        found: false,
+        plaintext: null,
+        method: null,
+        attemptsChecked: 0,
+        status: 'infeasible',
+        message: 'No valid samples to infer input length from.',
+      };
+    }
+
+    for (const length of lengths) {
+      const result = constrainedBruteForce(target, '', length, pattern.charset);
       totalAttempts += result.attemptsChecked;
 
       if (result.found && result.plaintext !== null) {
@@ -473,46 +526,9 @@ export function guidedSearch(
           method: 'guided_pattern_search',
           attemptsChecked: totalAttempts,
           status: 'found',
-          message:
-            `Recovered via pattern-constrained search — ` +
-            `prefix "${prefix}${pattern.separator}", ` +
-            `body ${pattern.bodyLength} chars, ` +
-            `${pattern.bodyCharsetSize}-char charset`,
+          message: `Recovered via constrained search — ${length} chars, ${pattern.charsetSize}-char charset`,
         };
       }
-    }
-  } else {
-    // No separator — constrained brute force of full string.
-    // Variable-length input (targetLength === null) is unsupported: we cannot determine
-    // what length to search without additional information.
-    if (pattern.targetLength === null) {
-      return {
-        targetHash: target,
-        found: false,
-        plaintext: null,
-        method: null,
-        attemptsChecked: 0,
-        status: 'infeasible',
-        message:
-          'Samples have inconsistent lengths — cannot determine the target input length. ' +
-          'Provide samples that all have the same length, or add a sample for the target hash if known.',
-      };
-    }
-
-    const length = pattern.targetLength;
-    const result = constrainedBruteForce(target, '', length, pattern.charset);
-    totalAttempts = result.attemptsChecked;
-
-    if (result.found && result.plaintext !== null) {
-      return {
-        targetHash: target,
-        found: true,
-        plaintext: result.plaintext,
-        method: 'guided_pattern_search',
-        attemptsChecked: totalAttempts,
-        status: 'found',
-        message: `Recovered via constrained search — ${length} chars, ${pattern.charsetSize}-char charset`,
-      };
     }
   }
 

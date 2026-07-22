@@ -274,18 +274,35 @@ router.post("/hash/guided", async (req, res): Promise<void> => {
   // Step 2 — Analyse pattern
   const patternAnalysis = analyzePattern(sampleValidation);
 
-  // Step 3 — Rainbow table lookup for target
+  // Step 3 — Store all valid training samples in rainbow table first.
+  // This is the "training" phase: if the target happens to match one of
+  // the known samples, the subsequent rainbow lookup will find it immediately.
+  const validSamples = sampleValidation.filter(s => s.valid);
+  let samplesStoredCount = 0;
+  if (validSamples.length > 0) {
+    try {
+      const insertValues = validSamples.map(s => ({
+        plaintext: s.plaintext,
+        digest: s.hash.toLowerCase(),
+      }));
+      const result = await db
+        .insert(rainbowTable)
+        .values(insertValues)
+        .onConflictDoNothing()
+        .returning({ id: rainbowTable.id });
+      samplesStoredCount = result.length;
+    } catch { /* ignore */ }
+  }
+
+  // Step 4 — Rainbow table lookup for target (after training storage)
   const [targetEntry] = await db
     .select()
     .from(rainbowTable)
     .where(eq(rainbowTable.digest, targetDigest))
     .limit(1);
 
-  // Step 4 — Rainbow table lookup for all sample hashes
-  const validHashes = sampleValidation
-    .filter(s => s.valid)
-    .map(s => s.hash);
-
+  // Step 5 — Rainbow table lookup for all sample hashes
+  const validHashes = validSamples.map(s => s.hash);
   const sampleEntries =
     validHashes.length > 0
       ? await db
@@ -295,14 +312,14 @@ router.post("/hash/guided", async (req, res): Promise<void> => {
       : [];
   const rainbowHits = new Set(sampleEntries.map(e => e.digest));
 
-  // Step 5 — Verify samples against pattern
+  // Step 6 — Verify samples against pattern
   const sampleRecovery = verifySamplesAgainstPattern(
     sampleValidation,
     patternAnalysis,
     rainbowHits,
   );
 
-  // Step 6 — Guided search on target
+  // Step 7 — Guided search on target
   const guidedSearchResult = guidedSearch(
     targetDigest,
     patternAnalysis,
@@ -310,8 +327,8 @@ router.post("/hash/guided", async (req, res): Promise<void> => {
     targetEntry?.plaintext ?? null,
   );
 
-  // Auto-store recovered plaintext
-  if (guidedSearchResult.found && guidedSearchResult.plaintext !== null) {
+  // Auto-store if guided search recovered something not already in table
+  if (guidedSearchResult.found && guidedSearchResult.plaintext !== null && !targetEntry) {
     try {
       await db
         .insert(rainbowTable)
@@ -323,6 +340,7 @@ router.post("/hash/guided", async (req, res): Promise<void> => {
   res.json({
     sampleValidation,
     validSampleCount,
+    samplesStoredCount,
     patternAnalysis,
     sampleRecovery,
     guidedSearchResult,

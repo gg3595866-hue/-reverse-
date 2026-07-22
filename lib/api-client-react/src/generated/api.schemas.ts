@@ -176,6 +176,7 @@ export interface GuidedPatternAnalysis {
   separatorPosition: number | null;
   prefixVariants: string[];
   bodyLength: number | null;
+  bodyLengths: number[];
   bodyCharset: string;
   bodyCharsetSize: number;
   charClasses: {
@@ -213,6 +214,7 @@ export interface GuidedSearchOutcome {
 export interface GuidedCrackResult {
   sampleValidation: GuidedSampleValidation[];
   validSampleCount: number;
+  samplesStoredCount: number;
   patternAnalysis: GuidedPatternAnalysis;
   sampleRecovery: GuidedSampleRecovery[];
   guidedSearchResult: GuidedSearchOutcome;

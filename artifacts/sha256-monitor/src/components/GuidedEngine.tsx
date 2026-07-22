@@ -448,18 +448,31 @@ export function GuidedEngine() {
       {/* ── Results ── */}
       {(isPending || result) && (
         <div className="space-y-3">
-          {/* Phase 1 — Sample Validation */}
+          {/* Phase 1 — Sample Validation & Training */}
           <PhaseHeader
             number={1}
-            title="Sample Validation"
+            title="Sample Validation & Training"
             status={validationStatus}
           >
             {result && (
               <div className="space-y-2">
-                <p className="text-sm text-muted-foreground">
-                  {result.validSampleCount} of {result.sampleValidation.length} samples
-                  verified — re-hashed and confirmed genuine
-                </p>
+                <div className="flex flex-wrap gap-3 text-xs">
+                  <span className="text-muted-foreground">
+                    <span className="text-primary font-mono font-semibold">{result.validSampleCount}</span>
+                    {" "}of {result.sampleValidation.length} samples verified
+                  </span>
+                  <span className="text-muted-foreground">·</span>
+                  <span className="text-muted-foreground">
+                    <span className="text-secondary font-mono font-semibold">{result.samplesStoredCount}</span>
+                    {" "}new entries stored in rainbow table
+                  </span>
+                  {result.samplesStoredCount > 0 && (
+                    <>
+                      <span className="text-muted-foreground">·</span>
+                      <span className="text-xs text-secondary">target lookup re-checked after training</span>
+                    </>
+                  )}
+                </div>
                 <div className="grid grid-cols-1 gap-1.5 max-h-48 overflow-y-auto pr-1">
                   {result.sampleValidation.map((sv) => (
                     <div
