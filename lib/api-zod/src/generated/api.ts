@@ -138,6 +138,83 @@ export const ListEntriesResponse = zod.array(ListEntriesResponseItem)
 
 
 /**
+ * Guided pattern-learning crack: provide sample plaintext→hash pairs to teach the engine
+ * the input format, then attack the target hash with constrained search.
+ * @summary Guided pattern-learning crack
+ */
+const SHA256_HEX = zod.string().regex(/^[a-fA-F0-9]{64}$/, 'Must be a 64-character hexadecimal string');
+
+export const GuidedCrackBody = zod.object({
+  "target": SHA256_HEX.describe('The SHA-256 hex digest to crack (64 hex chars)'),
+  "samples": zod.array(zod.object({
+    "plaintext": zod.string().min(1, 'Plaintext must not be empty'),
+    "hash": SHA256_HEX.describe('SHA-256 hash of the plaintext'),
+  })).min(1).max(10).describe('Known plaintext→hash pairs that share the same format as the target'),
+})
+
+export const GuidedSampleValidationItem = zod.object({
+  "index": zod.number(),
+  "plaintext": zod.string(),
+  "hash": zod.string(),
+  "valid": zod.boolean(),
+  "recomputedHash": zod.string(),
+})
+
+export const GuidedPatternAnalysis = zod.object({
+  "lengths": zod.array(zod.number()),
+  "consistentLength": zod.boolean(),
+  "targetLength": zod.number().nullable(),
+  "charset": zod.string(),
+  "charsetSize": zod.number(),
+  "hasSeparator": zod.boolean(),
+  "separator": zod.string().nullable(),
+  "separatorPosition": zod.number().nullable(),
+  "prefixVariants": zod.array(zod.string()),
+  "bodyLength": zod.number().nullable(),
+  "bodyCharset": zod.string(),
+  "bodyCharsetSize": zod.number(),
+  "charClasses": zod.object({
+    "uppercase": zod.number(),
+    "lowercase": zod.number(),
+    "digit": zod.number(),
+    "special": zod.number(),
+  }),
+  "estimatedFullSearchSpace": zod.string(),
+  "constrainedSearchSpace": zod.string(),
+  "reductionFactor": zod.string(),
+  "searchFeasible": zod.boolean(),
+  "feasibleNote": zod.string(),
+})
+
+export const GuidedSampleRecoveryItem = zod.object({
+  "index": zod.number(),
+  "hash": zod.string(),
+  "expectedPlaintext": zod.string(),
+  "patternMatches": zod.boolean(),
+  "rainbowFound": zod.boolean(),
+  "status": zod.enum(["verified", "pattern_mismatch"]),
+})
+
+export const GuidedSearchResult = zod.object({
+  "targetHash": zod.string(),
+  "found": zod.boolean(),
+  "plaintext": zod.string().nullable(),
+  "method": zod.string().nullable(),
+  "attemptsChecked": zod.number(),
+  "status": zod.enum(["found", "not_found", "infeasible"]),
+  "message": zod.string(),
+})
+
+export const GuidedCrackResponse = zod.object({
+  "sampleValidation": zod.array(GuidedSampleValidationItem),
+  "validSampleCount": zod.number(),
+  "patternAnalysis": GuidedPatternAnalysis,
+  "sampleRecovery": zod.array(GuidedSampleRecoveryItem),
+  "guidedSearchResult": GuidedSearchResult,
+})
+
+
+/**
  * Returns aggregate stats about the rainbow table — total entries, word lengths breakdown, recent additions
  * @summary Recovery database statistics
  */

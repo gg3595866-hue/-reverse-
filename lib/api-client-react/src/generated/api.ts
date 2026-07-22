@@ -26,6 +26,8 @@ import type {
   CrackInput,
   CrackResult,
   ErrorResponse,
+  GuidedCrackInput,
+  GuidedCrackResult,
   HashAnalysis,
   HashStats,
   HealthStatus,
@@ -656,3 +658,77 @@ export function useGetHashStats<TData = Awaited<ReturnType<typeof getHashStats>>
 
 
 
+
+export const getRunGuidedCrackUrl = () => `/api/hash/guided`;
+
+/**
+ * Guided pattern-learning crack: provide sample plaintext→hash pairs, then attack the target.
+ * @summary Guided pattern-learning crack
+ */
+export const runGuidedCrack = async (
+  guidedCrackInput: GuidedCrackInput,
+  options?: RequestInit,
+): Promise<GuidedCrackResult> =>
+  customFetch<GuidedCrackResult>(getRunGuidedCrackUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(guidedCrackInput),
+  });
+
+export const getRunGuidedCrackMutationOptions = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof runGuidedCrack>>,
+    TError,
+    { data: BodyType<GuidedCrackInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationOptions<
+  Awaited<ReturnType<typeof runGuidedCrack>>,
+  TError,
+  { data: BodyType<GuidedCrackInput> },
+  TContext
+> => {
+  const mutationKey = ['runGuidedCrack'];
+  const { mutation: mutationOptions, request: requestOptions } = options
+    ? options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey
+      ? options
+      : { ...options, mutation: { ...options.mutation, mutationKey } }
+    : { mutation: { mutationKey }, request: undefined };
+
+  const mutationFn: MutationFunction<
+    Awaited<ReturnType<typeof runGuidedCrack>>,
+    { data: BodyType<GuidedCrackInput> }
+  > = props => runGuidedCrack(props.data, requestOptions);
+
+  return { mutationFn, ...mutationOptions };
+};
+
+export type RunGuidedCrackMutationResult = NonNullable<Awaited<ReturnType<typeof runGuidedCrack>>>;
+export type RunGuidedCrackMutationBody = BodyType<GuidedCrackInput>;
+export type RunGuidedCrackMutationError = ErrorType<ErrorResponse>;
+
+/**
+ * @summary Guided pattern-learning crack
+ */
+export const useRunGuidedCrack = <
+  TError = ErrorType<ErrorResponse>,
+  TContext = unknown,
+>(options?: {
+  mutation?: UseMutationOptions<
+    Awaited<ReturnType<typeof runGuidedCrack>>,
+    TError,
+    { data: BodyType<GuidedCrackInput> },
+    TContext
+  >;
+  request?: SecondParameter<typeof customFetch>;
+}): UseMutationResult<
+  Awaited<ReturnType<typeof runGuidedCrack>>,
+  TError,
+  { data: BodyType<GuidedCrackInput> },
+  TContext
+> => useMutation(getRunGuidedCrackMutationOptions(options));

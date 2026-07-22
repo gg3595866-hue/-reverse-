@@ -145,3 +145,76 @@ export interface HashStats {
   recentEntries: RainbowEntry[];
 }
 
+export interface GuidedSamplePair {
+  plaintext: string;
+  hash: string;
+}
+
+export interface GuidedCrackInput {
+  /** The SHA-256 hex digest to crack */
+  target: string;
+  /** Known plaintext→hash pairs that share the same format as the target */
+  samples: GuidedSamplePair[];
+}
+
+export interface GuidedSampleValidation {
+  index: number;
+  plaintext: string;
+  hash: string;
+  valid: boolean;
+  recomputedHash: string;
+}
+
+export interface GuidedPatternAnalysis {
+  lengths: number[];
+  consistentLength: boolean;
+  targetLength: number | null;
+  charset: string;
+  charsetSize: number;
+  hasSeparator: boolean;
+  separator: string | null;
+  separatorPosition: number | null;
+  prefixVariants: string[];
+  bodyLength: number | null;
+  bodyCharset: string;
+  bodyCharsetSize: number;
+  charClasses: {
+    uppercase: number;
+    lowercase: number;
+    digit: number;
+    special: number;
+  };
+  estimatedFullSearchSpace: string;
+  constrainedSearchSpace: string;
+  reductionFactor: string;
+  searchFeasible: boolean;
+  feasibleNote: string;
+}
+
+export interface GuidedSampleRecovery {
+  index: number;
+  hash: string;
+  expectedPlaintext: string;
+  patternMatches: boolean;
+  rainbowFound: boolean;
+  status: 'verified' | 'pattern_mismatch';
+}
+
+export interface GuidedSearchOutcome {
+  targetHash: string;
+  found: boolean;
+  plaintext: string | null;
+  method: string | null;
+  attemptsChecked: number;
+  status: 'found' | 'not_found' | 'infeasible';
+  message: string;
+}
+
+export interface GuidedCrackResult {
+  sampleValidation: GuidedSampleValidation[];
+  validSampleCount: number;
+  patternAnalysis: GuidedPatternAnalysis;
+  sampleRecovery: GuidedSampleRecovery[];
+  guidedSearchResult: GuidedSearchOutcome;
+}
+

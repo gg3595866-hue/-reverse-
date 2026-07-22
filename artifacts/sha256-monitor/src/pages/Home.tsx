@@ -4,7 +4,8 @@ import { HashMonitor } from "@/components/HashMonitor";
 import { ReverseEngine } from "@/components/ReverseEngine";
 import { RecoveryTable } from "@/components/RecoveryTable";
 import { StatsPanel } from "@/components/StatsPanel";
-import { Hash, ArrowLeftRight, Database, BarChart3 } from "lucide-react";
+import { GuidedEngine } from "@/components/GuidedEngine";
+import { Hash, ArrowLeftRight, Database, BarChart3, Brain } from "lucide-react";
 
 export default function Home() {
   const [activeTab, setActiveTab] = useState("monitor");
@@ -31,7 +32,7 @@ export default function Home() {
       {/* Main Content */}
       <main className="container mx-auto px-6 py-8">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-          <TabsList className="grid w-full grid-cols-4 max-w-3xl mx-auto mb-8">
+          <TabsList className="grid w-full grid-cols-5 max-w-4xl mx-auto mb-8">
             <TabsTrigger value="monitor" data-testid="tab-monitor">
               <Hash className="w-4 h-4 mr-2" />
               Hash Monitor
@@ -39,6 +40,10 @@ export default function Home() {
             <TabsTrigger value="reverse" data-testid="tab-reverse">
               <ArrowLeftRight className="w-4 h-4 mr-2" />
               Reverse Engine
+            </TabsTrigger>
+            <TabsTrigger value="guided" data-testid="tab-guided">
+              <Brain className="w-4 h-4 mr-2" />
+              Guided Engine
             </TabsTrigger>
             <TabsTrigger value="table" data-testid="tab-table">
               <Database className="w-4 h-4 mr-2" />
@@ -56,6 +61,10 @@ export default function Home() {
 
           <TabsContent value="reverse" className="space-y-4">
             <ReverseEngine />
+          </TabsContent>
+
+          <TabsContent value="guided" className="space-y-4">
+            <GuidedEngine />
           </TabsContent>
 
           <TabsContent value="table" className="space-y-4">

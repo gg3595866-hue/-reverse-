@@ -1,5 +1,5 @@
 import { Router, type IRouter } from "express";
-import { eq, desc, avg, min, max, sql } from "drizzle-orm";
+import { eq, desc, avg, min, max, sql, inArray } from "drizzle-orm";
 import { db, rainbowTable } from "@workspace/db";
 import {
   AnalyzeHashBody,
@@ -7,8 +7,15 @@ import {
   StoreEntryBody,
   BulkStoreBody,
   CrackHashBody,
+  GuidedCrackBody,
 } from "@workspace/api-zod";
 import { analyzeHash, sha256, reverseHash, bruteForce } from "../lib/sha256.js";
+import {
+  validateSamples,
+  analyzePattern,
+  verifySamplesAgainstPattern,
+  guidedSearch,
+} from "../lib/guided.js";
 
 const router: IRouter = Router();
 
@@ -246,6 +253,79 @@ router.get("/hash/stats", async (_req, res): Promise<void> => {
       digest: e.digest,
       createdAt: e.createdAt.toISOString(),
     })),
+  });
+});
+
+// POST /hash/guided — guided pattern-learning crack
+router.post("/hash/guided", async (req, res): Promise<void> => {
+  const parsed = GuidedCrackBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const { target, samples } = parsed.data;
+  const targetDigest = target.toLowerCase().trim();
+
+  // Step 1 — Validate samples
+  const sampleValidation = validateSamples(samples);
+  const validSampleCount = sampleValidation.filter(s => s.valid).length;
+
+  // Step 2 — Analyse pattern
+  const patternAnalysis = analyzePattern(sampleValidation);
+
+  // Step 3 — Rainbow table lookup for target
+  const [targetEntry] = await db
+    .select()
+    .from(rainbowTable)
+    .where(eq(rainbowTable.digest, targetDigest))
+    .limit(1);
+
+  // Step 4 — Rainbow table lookup for all sample hashes
+  const validHashes = sampleValidation
+    .filter(s => s.valid)
+    .map(s => s.hash);
+
+  const sampleEntries =
+    validHashes.length > 0
+      ? await db
+          .select()
+          .from(rainbowTable)
+          .where(inArray(rainbowTable.digest, validHashes))
+      : [];
+  const rainbowHits = new Set(sampleEntries.map(e => e.digest));
+
+  // Step 5 — Verify samples against pattern
+  const sampleRecovery = verifySamplesAgainstPattern(
+    sampleValidation,
+    patternAnalysis,
+    rainbowHits,
+  );
+
+  // Step 6 — Guided search on target
+  const guidedSearchResult = guidedSearch(
+    targetDigest,
+    patternAnalysis,
+    !!targetEntry,
+    targetEntry?.plaintext ?? null,
+  );
+
+  // Auto-store recovered plaintext
+  if (guidedSearchResult.found && guidedSearchResult.plaintext !== null) {
+    try {
+      await db
+        .insert(rainbowTable)
+        .values({ plaintext: guidedSearchResult.plaintext, digest: targetDigest })
+        .onConflictDoNothing();
+    } catch { /* ignore */ }
+  }
+
+  res.json({
+    sampleValidation,
+    validSampleCount,
+    patternAnalysis,
+    sampleRecovery,
+    guidedSearchResult,
   });
 });
 
