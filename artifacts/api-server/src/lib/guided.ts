@@ -67,6 +67,8 @@ export interface SampleRecoveryResult {
   expectedPlaintext: string;
   patternMatches: boolean;
   rainbowFound: boolean;
+  reversalSuccess: boolean;
+  reversalPlaintext: string | null;
   status: 'verified' | 'pattern_mismatch';
 }
 
@@ -78,6 +80,8 @@ export interface GuidedSearchResult {
   attemptsChecked: number;
   status: 'found' | 'not_found' | 'infeasible';
   message: string;
+  reversalAttempted: boolean;
+  reversalDetail: string | null;
 }
 
 export interface GuidedCrackResult {
